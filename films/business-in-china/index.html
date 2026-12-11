@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Yeah I do business in China — Constructivist Montage, 8D</title>
+<title>Yeah I do study in China — Constructivist Montage, 8D</title>
 <style>
 @font-face { font-family: Osw; src: url(fonts/oswald-latin-700-normal.woff2); font-weight: 700; }
 @font-face { font-family: Mono; src: url(fonts/space-mono-latin-700-normal.woff2); font-weight: 700; }
+@font-face { font-family: NotoZ; src: url(fonts/noto-sans-sc-116-900-normal.woff2); font-weight: 900; }
 @font-face { font-family: NotoA; src: url(fonts/noto-sans-sc-117-900-normal.woff2); font-weight: 900; }
 @font-face { font-family: NotoB; src: url(fonts/noto-sans-sc-118-900-normal.woff2); font-weight: 900; }
 @font-face { font-family: NotoC; src: url(fonts/noto-sans-sc-119-900-normal.woff2); font-weight: 900; }
@@ -134,7 +135,7 @@ function bandText(cy, text, font, color, x, spacing) {
 }
 
 // ---- the frame ---------------------------------------------------------------
-const CN = ['是', '的', '我', '在', '中', '国', '做', '生', '意'];
+const CN = ['是', '的', '我', '在', '中', '国', '留', '学'];
 function render(t) {
   t = clamp(t, 0, window.DUR);
   const si = shotAt(t), sh = SHOTS[si];
@@ -186,23 +187,6 @@ function render(t) {
   // flash cut: one frame of paper over the window on every third cut
   if (si % 3 === 0 && si > 0 && local < 1 / FPS) { g.fillStyle = 'rgba(237,228,208,0.6)'; g.fillRect(0, 0, W, H); }
 
-  // vertical CJK block: one character slams per cut, stacked, on its own ink/red column
-  g.save();
-  g.translate(shx * 1.6, shy * 1.6);
-  const colX = W - 150 + Math.sin(a) * 18;
-  const shown = Math.min(CN.length, si + 1);
-  g.fillStyle = ground === RED ? INK : RED;
-  g.fillRect(colX - 4, 70, 132, 40 + shown * 150);
-  g.font = '900 120px NotoA, NotoB, NotoC'; g.textAlign = 'center'; g.textBaseline = 'top';
-  for (let c = 0; c < shown; c++) {
-    const lt = c === si ? easeOut(local / 0.1) : 1;
-    g.fillStyle = PAPER;
-    g.globalAlpha = lt;
-    g.fillText(CN[c], colX + 62, 90 + c * 150 - (1 - lt) * 60);
-  }
-  g.globalAlpha = 1;
-  g.restore();
-
   // LAYER 3 (near): the red girder with the line, parallax 1.4, type slides along it
   const nb = H * 0.64;
   g.save();
@@ -210,8 +194,25 @@ function render(t) {
   const bandIn = easeOut(t / 0.18);
   g.translate(-(1 - bandIn) * 1400, 0);
   band(nb, 132, ground === RED ? INK : RED, Math.sin(a) * -40);
-  const slide = -470 - t * 8 + Math.sin(a) * -40;
-  bandText(nb - 8, 'YEAH I DO BUSINESS IN CHINA', '700 62px Osw', PAPER, slide, 6);
+  const slide = -400 - t * 8 + Math.sin(a) * -40;
+  bandText(nb - 8, 'YEAH I DO STUDY IN CHINA', '700 62px Osw', PAPER, slide, 6);
+  g.restore();
+
+  // vertical CJK block: one character slams per cut, stacked, on its own ink/red column
+  g.save();
+  g.translate(shx * 1.6, shy * 1.6);
+  const colX = W - 150 + Math.sin(a) * 18;
+  const shown = Math.min(CN.length, si + 1);
+  g.fillStyle = ground === RED ? INK : RED;
+  g.fillRect(colX - 4, 70, 132, 40 + shown * 150);
+  g.font = '900 120px NotoZ, NotoA, NotoB, NotoC'; g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let c = 0; c < shown; c++) {
+    const lt = c === si ? easeOut(local / 0.1) : 1;
+    g.fillStyle = PAPER;
+    g.globalAlpha = lt;
+    g.fillText(CN[c], colX + 62, 90 + c * 150 - (1 - lt) * 60);
+  }
+  g.globalAlpha = 1;
   g.restore();
 
   // shot counter, a red block bottom-left (count the many)
@@ -222,7 +223,7 @@ function render(t) {
   g.fillRect(48, H - 300, 270, 210);
   g.font = '700 190px Osw'; g.fillStyle = PAPER; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   g.fillText(num, 64, H - 110);
-  g.font = '700 22px Mono'; g.fillText('DEALS', 236, H - 270);
+  g.font = '700 22px Mono'; g.fillText('CLASSES', 214, H - 270);
   g.restore();
 
   // paper fibre over everything
@@ -242,8 +243,8 @@ window.EV = [];
   FR = await Promise.all(Array.from({ length: NF }, (_, i) => new Promise((res) => {
     const im = new Image(); im.onload = () => res(im); im.src = `frames/f${String(i).padStart(4, '0')}.jpg`;
   })));
-  await Promise.all(['700 62px Osw', '700 18px Mono', '900 120px NotoA', '900 120px NotoB', '900 120px NotoC']
-    .map((f) => document.fonts.load(f, '是的我在中国做生意 ABC')));
+  await Promise.all(['700 62px Osw', '700 18px Mono', '900 120px NotoZ', '900 120px NotoA', '900 120px NotoB', '900 120px NotoC']
+    .map((f) => document.fonts.load(f, '是的我在中国留学 ABC')));
   render(0);
   window.READY = true;
 })();
