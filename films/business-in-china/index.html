@@ -145,7 +145,7 @@ function render(t) {
   const img = FR[fi];
 
   // ground alternates red / ink per cut (acceleration format), paper every 4th
-  const ground = si % 4 === 3 ? PAPER : (si % 2 ? INK : RED);
+  const ground = si % 5 === 4 ? PAPER : INK;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = ground; g.fillRect(0, 0, W, H);
 
@@ -159,9 +159,8 @@ function render(t) {
   // LAYER 1 (far): background band drifts slowly (parallax 0.3)
   g.save();
   g.translate(W / 2 + shx * .3, H / 2 + shy * .3); g.scale(1 + (dolly - 1) * .3, 1 + (dolly - 1) * .3); g.translate(-W / 2, -H / 2);
-  const farC = ground === INK ? RED : INK;
-  band(H * 0.22 + Math.sin(a) * 30, 210, farC, -Math.sin(a) * 60);
-  band(H * 0.86 - Math.sin(a) * 30, 120, ground === PAPER ? RED : PAPER, Math.sin(a) * 60);
+  band(H * 0.22 + Math.sin(a) * 30, 70, ground === INK ? '#2a2723' : '#d8cfba', -Math.sin(a) * 60);
+  band(H * 0.88 - Math.sin(a) * 30, 16, RED, Math.sin(a) * 60);
   g.restore();
 
   // LAYER 2 (mid): the footage as a yawed 3D card that slams in along the axis
@@ -174,13 +173,13 @@ function render(t) {
   g.translate(W / 2 + shx + fromX, H / 2 + 10 + shy + fromY);
   g.scale(dolly, dolly);
   g.rotate(tilt * (0.6 + 0.4 * k));
-  const fit = Math.min(845 / img.width, 1510 / img.height), cw = img.width * fit, ch = img.height * fit;
+  const fit = Math.min(1000 / img.width, 1780 / img.height), cw = img.width * fit, ch = img.height * fit;
   card(img, 0, 0, cw, ch, yaw, 0.45, 14);
   // footage tag on an ink tab, riding the card
   g.font = '700 18px Mono'; g.textBaseline = 'middle';
   const tag = `VIDEO · LEX DIAMO · CHINA · ${String(si + 1).padStart(2, '0')}/${SHOTS.length}`;
   const tw = g.measureText(tag).width;
-  g.fillStyle = si % 2 ? RED : INK; g.fillRect(-cw / 2 * Math.cos(yaw), -ch / 2 - 46, tw + 16, 32);
+  g.fillStyle = INK; g.fillRect(-cw / 2 * Math.cos(yaw), -ch / 2 - 46, tw + 16, 32);
   g.fillStyle = PAPER; g.fillText(tag, -cw / 2 * Math.cos(yaw) + 8, -ch / 2 - 30);
   g.restore();
 
@@ -193,9 +192,9 @@ function render(t) {
   g.translate(shx * 1.4, shy * 1.4);
   const bandIn = easeOut(t / 0.18);
   g.translate(-(1 - bandIn) * 1400, 0);
-  band(nb, 132, ground === RED ? INK : RED, Math.sin(a) * -40);
+  band(nb, 96, RED, Math.sin(a) * -40);
   const slide = -400 - t * 8 + Math.sin(a) * -40;
-  bandText(nb - 8, 'YEAH I DO STUDY IN CHINA', '700 62px Osw', PAPER, slide, 6);
+  bandText(nb - 8, 'YEAH I DO STUDY IN CHINA', '700 54px Osw', PAPER, slide, 6);
   g.restore();
 
   // vertical CJK block: one character slams per cut, stacked, on its own ink/red column
@@ -203,7 +202,7 @@ function render(t) {
   g.translate(shx * 1.6, shy * 1.6);
   const colX = W - 150 + Math.sin(a) * 18;
   const shown = Math.min(CN.length, si + 1);
-  g.fillStyle = ground === RED ? INK : RED;
+  g.fillStyle = INK;
   g.fillRect(colX - 4, 70, 132, 40 + shown * 150);
   g.font = '900 120px NotoZ, NotoA, NotoB, NotoC'; g.textAlign = 'center'; g.textBaseline = 'top';
   for (let c = 0; c < shown; c++) {
@@ -219,8 +218,9 @@ function render(t) {
   g.save();
   g.translate(shx * 1.2, shy * 1.2);
   const num = String(si + 1).padStart(2, '0');
-  g.fillStyle = ground === RED ? INK : RED;
+  g.fillStyle = INK;
   g.fillRect(48, H - 300, 270, 210);
+  g.fillStyle = RED; g.fillRect(48, H - 96, 270, 8);
   g.font = '700 190px Osw'; g.fillStyle = PAPER; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   g.fillText(num, 64, H - 110);
   g.font = '700 22px Mono'; g.fillText('CLASSES', 214, H - 270);

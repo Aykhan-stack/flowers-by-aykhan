@@ -79,6 +79,29 @@ for a, b in zip(cuts[:-1], cuts[1:]):
         rgb = INK + (PAPER - INK) * g[..., None]
         Image.fromarray(rgb.astype(np.uint8)).save(out / f"f{i:04d}.jpg", quality=90)
 
+# shot 15 is replaced by the user's own photo (photos/shot15.jpg): graded the same way,
+# a slow push-in so it is not static, and the same caption line as the footage
+from PIL import ImageOps
+REPL = {14: HERE / "photos/shot15.jpg"}
+for k, ph in REPL.items():
+    a, b = cuts[k], cuts[k + 1]
+    im = ImageOps.exif_transpose(Image.open(ph)).convert("RGB")
+    pw = 760; im = im.resize((pw, round(im.height * pw / im.width)), Image.LANCZOS)
+    L = np.asarray(im.convert("RGB")).astype(np.float32) / 255 @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    lo, hi = np.percentile(L[::2, ::2], [0.8, 99.4])
+    for j, i in enumerate(range(a, b)):
+        z = 1 + 0.06 * j / max(1, b - a - 1)
+        cw, ch = round(im.width / z), round(im.height / z)
+        x0, y0 = (im.width - cw) // 2, round((im.height - ch) * 0.4)
+        fr_i = im.crop((x0, y0, x0 + cw, y0 + ch)).resize((im.width, im.height), Image.LANCZOS)
+        d = ImageDraw.Draw(fr_i)
+        tw = fnt.getlength(NEW); x, y = (fr_i.width - tw) / 2, fr_i.height * 0.36
+        d.text((x + 1, y + 2), NEW, font=fnt, fill=(40, 40, 40)); d.text((x, y), NEW, font=fnt, fill=(250, 250, 250))
+        lum_i = np.asarray(fr_i).astype(np.float32) / 255 @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+        x_ = np.clip((lum_i - lo) / max(hi - lo, 1e-3), 0, 1)
+        g = np.clip(x_ + 0.32 * (x_ - 0.5) * (1 - np.abs(2 * x_ - 1)) * 2, 0, 1)
+        Image.fromarray((INK + (PAPER - INK) * g[..., None]).astype(np.uint8)).save(out / f"f{i:04d}.jpg", quality=90)
+
 shots = [{"a": a, "b": b, "t0": a / 24, "t1": b / 24} for a, b in zip(cuts[:-1], cuts[1:])]
 json.dump({"frames": n, "fps": 24, "shots": shots}, open(HERE / "shots.json", "w"), indent=1)
 print(n, "frames,", len(shots), "shots:", [round(s["t0"], 3) for s in shots])
