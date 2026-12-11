@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Yeah I do study in China — Constructivist Montage, 8D</title>
+<style>
+@font-face { font-family: Osw; src: url(fonts/oswald-latin-700-normal.woff2); font-weight: 700; }
+@font-face { font-family: Mono; src: url(fonts/space-mono-latin-700-normal.woff2); font-weight: 700; }
+@font-face { font-family: NotoZ; src: url(fonts/noto-sans-sc-116-900-normal.woff2); font-weight: 900; }
+@font-face { font-family: NotoA; src: url(fonts/noto-sans-sc-117-900-normal.woff2); font-weight: 900; }
+@font-face { font-family: NotoB; src: url(fonts/noto-sans-sc-118-900-normal.woff2); font-weight: 900; }
+@font-face { font-family: NotoC; src: url(fonts/noto-sans-sc-119-900-normal.woff2); font-weight: 900; }
+html, body { margin: 0; background: #141210; }
+body { display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+canvas { display: block; max-height: 100vh; max-width: 100vw; height: auto; width: auto; }
+#play { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); font: 700 16px Mono, monospace;
+  background: #D52B1E; color: #EDE4D0; border: 0; padding: 10px 22px; cursor: pointer; letter-spacing: 2px; }
+.capture #play { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<button id="play">▶ PLAY · 8D (headphones)</button>
+<script>
+const W = 1080, H = 1920, FPS = 24;
+const RED = '#D52B1E', INK = '#141210', PAPER = '#EDE4D0';
+const AXIS = -18 * Math.PI / 180;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let SHOTS = [], FR = [], NF = 0;
+window.DUR = 8.31;
+window.READY = false;
+
+// ---- deterministic helpers -------------------------------------------------
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const easeOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const ease = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+// 8D: the sound source circles the listener once every ROT seconds; picture yaws with it
+const ROT = 4.0;
+const az = (t) => 2 * Math.PI * t / ROT;          // 0 = front, +pi/2 = right
+
+function shotAt(t) {
+  let i = 0;
+  for (let k = 0; k < SHOTS.length; k++) if (t >= SHOTS[k].t0 - 1e-6) i = k;
+  return i;
+}
+
+// paper fibre: one seeded noise canvas, multiplied over everything (STYLE §2)
+const fibre = document.createElement('canvas'); fibre.width = W; fibre.height = H;
+(() => {
+  const f = fibre.getContext('2d'), im = f.createImageData(W, H);
+  let s = 1234567;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < W * H; i++) {
+    const v = 215 + rnd() * 40;
+    im.data[i * 4] = v; im.data[i * 4 + 1] = v - 3; im.data[i * 4 + 2] = v - 8; im.data[i * 4 + 3] = 255;
+  }
+  f.putImageData(im, 0, 0);
+  // fibres
+  f.globalAlpha = .18; f.strokeStyle = '#8a7f6a'; f.lineWidth = 1;
+  for (let k = 0; k < 900; k++) {
+    const x = rnd() * W, y = rnd() * H, a = rnd() * Math.PI, l = 6 + rnd() * 26;
+    f.beginPath(); f.moveTo(x, y); f.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); f.stroke();
+  }
+})();
+
+// ---- 3D card: draws an image as a plane yawed around its vertical axis -----
+// perspective by vertical slices: each slice gets its own depth -> scale
+function card(img, cx, cy, w, h, yaw, pitchShade, border) {
+  const N = 48, f = 1600;            // slices, focal length (px)
+  const hw = w / 2;
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const pts = [];
+  for (let i = 0; i <= N; i++) {
+    const u = -hw + w * i / N;           // local x
+    const X = u * cos, Z = u * sin;       // rotated
+    const s = f / (f + Z);
+    pts.push({ x: cx + X * s, s });
+  }
+  // border plate (paper), drawn as a polygon from the same projection
+  const b = border;
+  const corner = (u, v) => { const X = u * cos, Z = u * sin, s = f / (f + Z); return [cx + X * s, cy + v * s]; };
+  g.save();
+  // depth shadow
+  g.fillStyle = 'rgba(20,18,16,0.55)';
+  g.beginPath();
+  [[-hw - b, -h / 2 - b], [hw + b, -h / 2 - b], [hw + b, h / 2 + b], [-hw - b, h / 2 + b]].forEach(([u, v], k) => {
+    const [x, y] = corner(u, v); k ? g.lineTo(x + 26, y + 34) : g.moveTo(x + 26, y + 34);
+  });
+  g.closePath(); g.fill();
+  g.fillStyle = PAPER;
+  g.beginPath();
+  [[-hw - b, -h / 2 - b], [hw + b, -h / 2 - b], [hw + b, h / 2 + b], [-hw - b, h / 2 + b]].forEach(([u, v], k) => {
+    const [x, y] = corner(u, v); k ? g.lineTo(x, y) : g.moveTo(x, y);
+  });
+  g.closePath(); g.fill();
+  const iw = img.width, ih = img.height;
+  for (let i = 0; i < N; i++) {
+    const p0 = pts[i], p1 = pts[i + 1];
+    const s = (p0.s + p1.s) / 2;
+    const sx = iw * i / N, sw = iw / N;
+    const dh = h * s;
+    g.drawImage(img, sx, 0, sw + 0.5, ih, p0.x, cy - dh / 2, p1.x - p0.x + 0.6, dh);
+  }
+  // light falloff on the far side: depth cue
+  if (pitchShade > 0) {
+    const gr = g.createLinearGradient(pts[0].x, 0, pts[N].x, 0);
+    const far = sin > 0 ? 1 : 0;
+    gr.addColorStop(far ? 0 : 1, 'rgba(20,18,16,0)');
+    gr.addColorStop(far ? 1 : 0, `rgba(20,18,16,${pitchShade})`);
+    g.fillStyle = gr;
+    g.beginPath();
+    for (let i = 0; i <= N; i++) g.lineTo(pts[i].x, cy - h * pts[i].s / 2);
+    for (let i = N; i >= 0; i--) g.lineTo(pts[i].x, cy + h * pts[i].s / 2);
+    g.closePath(); g.fill();
+  }
+  g.restore();
+}
+
+// ---- type along the axis -----------------------------------------------------
+function band(cy, thick, color, dx = 0) {
+  g.save();
+  g.translate(W / 2 + dx, cy); g.rotate(AXIS);
+  g.fillStyle = color;
+  g.fillRect(-W * 1.5, -thick / 2, W * 3, thick);
+  g.restore();
+}
+function bandText(cy, text, font, color, x, spacing) {
+  g.save();
+  g.translate(W / 2, cy); g.rotate(AXIS);
+  g.font = font; g.fillStyle = color; g.textBaseline = 'middle';
+  if ('letterSpacing' in g) g.letterSpacing = spacing + 'px';
+  g.fillText(text, x, 4);
+  g.restore();
+}
+
+// ---- the frame ---------------------------------------------------------------
+const CN = ['是', '的', '我', '在', '中', '国', '留', '学'];
+function render(t) {
+  t = clamp(t, 0, window.DUR);
+  const si = shotAt(t), sh = SHOTS[si];
+  const local = t - sh.t0, len = sh.t1 - sh.t0;
+  const dir = si % 2 ? -1 : 1;                 // alternating slam direction
+  const fi = Math.min(NF - 1, Math.round(t * FPS));
+  const img = FR[fi];
+
+  // ground alternates red / ink per cut (acceleration format), paper every 4th
+  const ground = si % 5 === 4 ? PAPER : INK;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = ground; g.fillRect(0, 0, W, H);
+
+  // camera: slow dolly-in through the whole film + per-cut shake (exp(-14 dt))
+  const shakeA = 16 * Math.exp(-14 * local) * (local < .3 ? 1 : 0);
+  const shx = shakeA * (hash(si * 7 + Math.floor(local * 48)) - .5) * 2;
+  const shy = shakeA * (hash(si * 13 + Math.floor(local * 48)) - .5) * 2;
+  const dolly = 1 + 0.05 * (t / window.DUR) + 0.025 * ease(local / len);
+  const a = az(t);
+
+  // LAYER 1 (far): background band drifts slowly (parallax 0.3)
+  g.save();
+  g.translate(W / 2 + shx * .3, H / 2 + shy * .3); g.scale(1 + (dolly - 1) * .3, 1 + (dolly - 1) * .3); g.translate(-W / 2, -H / 2);
+  band(H * 0.22 + Math.sin(a) * 30, 70, ground === INK ? '#2a2723' : '#d8cfba', -Math.sin(a) * 60);
+  band(H * 0.88 - Math.sin(a) * 30, 16, RED, Math.sin(a) * 60);
+  g.restore();
+
+  // LAYER 2 (mid): the footage as a yawed 3D card that slams in along the axis
+  const slamT = 0.12;
+  const k = easeOut(local / slamT);
+  const fromX = dir * (1 - k) * 900 * Math.cos(AXIS), fromY = dir * (1 - k) * 900 * Math.sin(AXIS);
+  const tilt = dir * (4 + hash(si) * 2) * Math.PI / 180;
+  const yaw = Math.sin(a) * 0.38 + dir * (1 - k) * 0.5;   // card turns with the sound
+  g.save();
+  g.translate(W / 2 + shx + fromX, H / 2 + 10 + shy + fromY);
+  g.scale(dolly, dolly);
+  g.rotate(tilt * (0.6 + 0.4 * k));
+  const fit = Math.min(1000 / img.width, 1780 / img.height), cw = img.width * fit, ch = img.height * fit;
+  card(img, 0, 0, cw, ch, yaw, 0.45, 14);
+  // footage tag on an ink tab, riding the card
+  g.font = '700 18px Mono'; g.textBaseline = 'middle';
+  const tag = `VIDEO · LEX DIAMO · CHINA · ${String(si + 1).padStart(2, '0')}/${SHOTS.length}`;
+  const tw = g.measureText(tag).width;
+  g.fillStyle = INK; g.fillRect(-cw / 2 * Math.cos(yaw), -ch / 2 - 46, tw + 16, 32);
+  g.fillStyle = PAPER; g.fillText(tag, -cw / 2 * Math.cos(yaw) + 8, -ch / 2 - 30);
+  g.restore();
+
+  // flash cut: one frame of paper over the window on every third cut
+  if (si % 3 === 0 && si > 0 && local < 1 / FPS) { g.fillStyle = 'rgba(237,228,208,0.6)'; g.fillRect(0, 0, W, H); }
+
+  // LAYER 3 (near): the red girder with the line, parallax 1.4, type slides along it
+  const nb = H * 0.64;
+  g.save();
+  g.translate(shx * 1.4, shy * 1.4);
+  const bandIn = easeOut(t / 0.18);
+  g.translate(-(1 - bandIn) * 1400, 0);
+  band(nb, 96, RED, Math.sin(a) * -40);
+  const slide = -400 - t * 8 + Math.sin(a) * -40;
+  bandText(nb - 8, 'YEAH I DO STUDY IN CHINA', '700 54px Osw', PAPER, slide, 6);
+  g.restore();
+
+  // vertical CJK block: one character slams per cut, stacked, on its own ink/red column
+  g.save();
+  g.translate(shx * 1.6, shy * 1.6);
+  const colX = W - 150 + Math.sin(a) * 18;
+  const shown = Math.min(CN.length, si + 1);
+  g.fillStyle = INK;
+  g.fillRect(colX - 4, 70, 132, 40 + shown * 150);
+  g.font = '900 120px NotoZ, NotoA, NotoB, NotoC'; g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let c = 0; c < shown; c++) {
+    const lt = c === si ? easeOut(local / 0.1) : 1;
+    g.fillStyle = PAPER;
+    g.globalAlpha = lt;
+    g.fillText(CN[c], colX + 62, 90 + c * 150 - (1 - lt) * 60);
+  }
+  g.globalAlpha = 1;
+  g.restore();
+
+  // shot counter, a red block bottom-left (count the many)
+  g.save();
+  g.translate(shx * 1.2, shy * 1.2);
+  const num = String(si + 1).padStart(2, '0');
+  g.fillStyle = INK;
+  g.fillRect(48, H - 300, 270, 210);
+  g.fillStyle = RED; g.fillRect(48, H - 96, 270, 8);
+  g.font = '700 190px Osw'; g.fillStyle = PAPER; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  g.fillText(num, 64, H - 110);
+  g.font = '700 22px Mono'; g.fillText('CLASSES', 214, H - 270);
+  g.restore();
+
+  // paper fibre over everything
+  g.globalCompositeOperation = 'multiply'; g.globalAlpha = .5;
+  g.drawImage(fibre, 0, 0);
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+}
+window.render = render;
+window.EV = [];
+
+// ---- load -------------------------------------------------------------------
+(async () => {
+  const meta = await (await fetch('shots.json')).json();
+  SHOTS = meta.shots; NF = meta.frames;
+  SHOTS[SHOTS.length - 1].t1 = window.DUR;
+  window.EV = SHOTS.map((s, i) => ({ t: s.t0, type: 'cut', i }));
+  FR = await Promise.all(Array.from({ length: NF }, (_, i) => new Promise((res) => {
+    const im = new Image(); im.onload = () => res(im); im.src = `frames/f${String(i).padStart(4, '0')}.jpg`;
+  })));
+  await Promise.all(['700 62px Osw', '700 18px Mono', '900 120px NotoZ', '900 120px NotoA', '900 120px NotoB', '900 120px NotoC']
+    .map((f) => document.fonts.load(f, '是的我在中国留学 ABC')));
+  render(0);
+  window.READY = true;
+})();
+
+// ---- preview player (not used by the frame renderer) --------------------------
+document.getElementById('play').onclick = () => {
+  const au = new Audio('out/audio_8d.m4a');
+  au.play();
+  const loop = () => { render(au.currentTime); if (!au.ended) requestAnimationFrame(loop); };
+  loop();
+};
+if (location.search.includes('capture')) document.body.classList.add('capture');
+</script>
+</body>
+</html>
