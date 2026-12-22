@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="UTF-8">
+<title>Bayrama az qalıb</title>
+<style>
+@font-face { font-family: Lora; src: url(fonts/lora-latin-700-normal.woff2); font-weight: 700;
+  unicode-range: U+0000-00FF, U+0131, U+2000-206F; }
+@font-face { font-family: Lora; src: url(fonts/lora-latin-ext-700-normal.woff2); font-weight: 700;
+  unicode-range: U+0100-02BA, U+02BD-02FF, U+1E00-1E9F; }
+html, body { margin: 0; background: #000; }
+body { display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+canvas { display: block; max-height: 100vh; max-width: 100vw; height: auto; width: auto; }
+#play { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); font: 700 16px Lora, serif;
+  background: rgba(0,0,0,.6); color: #fff; border: 1px solid #fff6; padding: 10px 22px; cursor: pointer; }
+.capture #play { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<button id="play">▶ Bayrama az qalıb</button>
+<script>
+const W = 1080, H = 1920;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let FR = [], NF = 0, SRC_DUR = 18.85;
+window.DUR = 22.32;
+window.READY = false;
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+// soft swells on the song's strongest onsets (no hard cuts: one slow take)
+const SWELL = [1.39, 4.74, 7.08, 11.17, 14.86, 18.46];
+
+// snow: deterministic flakes in three depths
+const FLAKES = Array.from({ length: 220 }, (_, i) => {
+  const d = hash(i * 3.1);                                 // 0 far .. 1 near
+  return { x: hash(i * 1.7) * W, y0: hash(i * 2.3) * H, d,
+    r: 1.2 + d * d * 9, v: 40 + d * 170, sway: 8 + d * 30, ph: hash(i * 5.9) * 6.28 };
+});
+// grain: four noise tiles, cycled
+const GRAIN = [0, 1, 2, 3].map((k) => {
+  const c = document.createElement('canvas'); c.width = 540; c.height = 960;
+  const x = c.getContext('2d'), im = x.createImageData(540, 960);
+  let s = 99 + k * 7919; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 540 * 960; i++) { const v = rnd() * 255; im.data.set([v, v, v, 255], i * 4); }
+  x.putImageData(im, 0, 0); return c;
+});
+const blurC = document.createElement('canvas'); blurC.width = 270; blurC.height = 480;
+const bg = blurC.getContext('2d');
+
+function cover(img, scale, dx, dy) {
+  const s = Math.max(W / img.width, H / img.height) * scale;
+  const w = img.width * s, h = img.height * s;
+  g.drawImage(img, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h);
+}
+
+function render(t) {
+  t = clamp(t, 0, window.DUR - 1e-4);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+
+  // one slow take: the clip stretched over the song, frames blended for a smooth slow motion
+  const sf = (t / window.DUR) * SRC_DUR * 30, i0 = Math.min(NF - 1, Math.floor(sf)), i1 = Math.min(NF - 1, i0 + 1), fr = sf - i0;
+  let swell = 0; for (const s of SWELL) { const d = t - s; if (d > -0.15) swell = Math.max(swell, Math.exp(-Math.max(0, d) * 2.2) * smooth((d + .15) / .15)); }
+  const scale = 1.06 + 0.10 * (t / window.DUR) + 0.025 * swell;
+  const dx = Math.sin(t * 0.37) * 14 + Math.sin(t * 1.3) * 3, dy = Math.cos(t * 0.29) * 12 + Math.cos(t * 1.1) * 3;
+  cover(FR[i0], scale, dx, dy);
+  g.globalAlpha = fr; cover(FR[i1], scale, dx, dy); g.globalAlpha = 1;
+
+  // bloom: a blurred copy screened over, brighter on each swell
+  bg.filter = 'blur(10px)'; bg.drawImage(cv, 0, 0, 270, 480); bg.filter = 'none';
+  g.globalCompositeOperation = 'screen'; g.globalAlpha = 0.22 + 0.25 * swell; g.drawImage(blurC, 0, 0, W, H);
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+
+  // cold wash
+  g.globalCompositeOperation = 'soft-light'; g.fillStyle = 'rgba(40,80,140,0.35)'; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'source-over';
+
+  // snow, far to near; the nearest flakes soft and out of focus
+  for (const f of FLAKES) {
+    const y = (f.y0 + t * f.v) % (H + 40) - 20, x = (f.x + Math.sin(t * 0.8 + f.ph) * f.sway + t * 12 * f.d + W) % W;
+    const a = 0.35 + 0.5 * (1 - f.d * 0.6);
+    if (f.r > 6) {
+      const gr = g.createRadialGradient(x, y, 0, x, y, f.r * 1.6);
+      gr.addColorStop(0, `rgba(255,255,255,${0.35})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, f.r * 1.6, 0, 7); g.fill();
+    } else { g.fillStyle = `rgba(240,246,255,${a})`; g.beginPath(); g.arc(x, y, f.r, 0, 7); g.fill(); }
+  }
+
+  // vignette
+  const v = g.createRadialGradient(W / 2, H * .45, H * .22, W / 2, H * .5, H * .78);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.78)');
+  g.fillStyle = v; g.fillRect(0, 0, W, H);
+
+  // grain
+  g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.10;
+  g.drawImage(GRAIN[Math.floor(t * 24) % 4], 0, 0, W, H);
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+
+  // fade in from black, out to black (the line stays a moment longer)
+  const fadeIn = smooth(t / 1.2), fadeOut = smooth((window.DUR - t) / 1.8);
+  g.fillStyle = `rgba(0,0,0,${1 - fadeIn * fadeOut})`; g.fillRect(0, 0, W, H);
+
+  // the line, centred like the original, each half drifting in out of a blur
+  const lines = [['Bayrama az qalıb,', 0.4], ['sən isə yad ölkədəsən..', 2.0]];
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 60px Lora';
+  const out = smooth((window.DUR - t) / 0.9);
+  lines.forEach(([txt, at], k) => {
+    const p = smooth((t - at) / 1.4); if (p <= 0) return;
+    const y = H * 0.42 + k * 82 + (1 - p) * 18 + Math.sin(t * 0.9 + k) * 2;
+    g.save();
+    g.globalAlpha = p * out;
+    g.filter = `blur(${(1 - p) * 10}px)`;
+    g.shadowColor = 'rgba(0,0,0,0.75)'; g.shadowBlur = 18; g.shadowOffsetY = 3;
+    g.fillStyle = '#fbf8f2'; g.fillText(txt, W / 2, y);
+    g.restore();
+  });
+}
+window.render = render;
+window.EV = [];
+
+(async () => {
+  const meta = await (await fetch('frames.json')).json();
+  NF = meta.frames; SRC_DUR = (NF - 1) / 30;
+  FR = await Promise.all(Array.from({ length: NF }, (_, i) => new Promise((res) => {
+    const im = new Image(); im.onload = () => res(im); im.src = `frames/f${String(i).padStart(4, '0')}.jpg`;
+  })));
+  await document.fonts.load('700 60px Lora', 'Bayrama az qalıb, sən isə yad ölkədəsən..');
+  render(0); window.READY = true;
+})();
+
+document.getElementById('play').onclick = () => {
+  const au = new Audio('out/audio.m4a'); au.play();
+  const loop = () => { render(au.currentTime); if (!au.ended) requestAnimationFrame(loop); }; loop();
+};
+if (location.search.includes('capture')) document.body.classList.add('capture');
+</script>
+</body>
+</html>
