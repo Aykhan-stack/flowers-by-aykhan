@@ -32,12 +32,6 @@ const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return
 // soft swells on the song's strongest onsets (no hard cuts: one slow take)
 const SWELL = [1.39, 4.74, 7.08, 11.17, 14.86, 18.46];
 
-// snow: deterministic flakes in three depths
-const FLAKES = Array.from({ length: 220 }, (_, i) => {
-  const d = hash(i * 3.1);                                 // 0 far .. 1 near
-  return { x: hash(i * 1.7) * W, y0: hash(i * 2.3) * H, d,
-    r: 1.2 + d * d * 9, v: 40 + d * 170, sway: 8 + d * 30, ph: hash(i * 5.9) * 6.28 };
-});
 // grain: four noise tiles, cycled
 const GRAIN = [0, 1, 2, 3].map((k) => {
   const c = document.createElement('canvas'); c.width = 540; c.height = 960;
@@ -76,17 +70,6 @@ function render(t) {
   // cold wash
   g.globalCompositeOperation = 'soft-light'; g.fillStyle = 'rgba(40,80,140,0.35)'; g.fillRect(0, 0, W, H);
   g.globalCompositeOperation = 'source-over';
-
-  // snow, far to near; the nearest flakes soft and out of focus
-  for (const f of FLAKES) {
-    const y = (f.y0 + t * f.v) % (H + 40) - 20, x = (f.x + Math.sin(t * 0.8 + f.ph) * f.sway + t * 12 * f.d + W) % W;
-    const a = 0.35 + 0.5 * (1 - f.d * 0.6);
-    if (f.r > 6) {
-      const gr = g.createRadialGradient(x, y, 0, x, y, f.r * 1.6);
-      gr.addColorStop(0, `rgba(255,255,255,${0.35})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(x, y, f.r * 1.6, 0, 7); g.fill();
-    } else { g.fillStyle = `rgba(240,246,255,${a})`; g.beginPath(); g.arc(x, y, f.r, 0, 7); g.fill(); }
-  }
 
   // vignette
   const v = g.createRadialGradient(W / 2, H * .45, H * .22, W / 2, H * .5, H * .78);
